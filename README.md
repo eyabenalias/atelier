@@ -258,6 +258,143 @@ Le filtre `CircuitBreaker` est activé sur la route `CANDIDAT` :
 
 ---
 
+## 🔗 Atelier : Communication Synchrone Inter-Microservices avec OpenFeign (Job et Candidat)
+
+### 1. Objectif & Principe d'OpenFeign
+**OpenFeign** est un client HTTP déclaratif pour Java qui simplifie et abstrait les appels HTTP REST entre microservices. Au lieu d'instancier manuellement un `RestTemplate` ou `WebClient`, le développeur déclare une simple interface Java annotée avec `@FeignClient`, et Spring Cloud génère dynamiquement l'implémentation proxy au runtime.
+
+---
+
+### 2. Configuration & Dépendance
+Ajout de la dépendance dans `candidat/pom.xml` :
+```xml
+<dependency>
+    <groupId>org.springframework.cloud</groupId>
+    <artifactId>spring-cloud-starter-openfeign</artifactId>
+</dependency>
+```
+
+Activation sur la classe principale `CandidatApplication.java` :
+```java
+@EnableDiscoveryClient
+@EnableFeignClients
+@SpringBootApplication
+public class CandidatApplication { ... }
+```
+
+---
+
+### 3. Scénario 1 : Consultation des Jobs depuis le Service Candidat
+
+#### a. Classe DTO `JobDTO` (dans `candidat`)
+Objet de transfert de données sans persistance dans la base Candidat :
+```java
+public class JobDTO {
+    private Long id;
+    private String name;
+    private boolean available;
+    // Constructeurs, getters et setters
+}
+```
+
+#### b. Client Feign `JobClient`
+Interface déclarant les endpoints REST cibles exposés par le microservice Job :
+```java
+@FeignClient(name = "job-service", url = "http://localhost:8082")
+public interface JobClient {
+    @GetMapping("/api/jobs")
+    List<JobDTO> findAll();
+
+    @GetMapping("/api/jobs/{id}")
+    JobDTO findById(@PathVariable("id") Long id);
+}
+```
+
+#### c. Endpoints exposés dans `CandidateController`
+- `GET /api/candidates/jobs` : Récupère la liste de tous les jobs depuis le microservice Job.
+- `GET /api/candidates/jobs/{id}` : Récupère les détails d'un job par son identifiant.
+
+**Test Validé (Scénario 1)** :
+```bash
+curl.exe -i http://localhost:8081/api/candidates/jobs/1
+```
+*Réponse HTTP 200 OK* :
+```json
+{
+  "id": 1,
+  "name": "Java Spring Boot Developer",
+  "available": true
+}
+```
+
+---
+
+### 4. Scénario 2 : Gestion des Jobs Favoris d'un Candidat
+
+#### a. Modification de l'entité `Candidate`
+Ajout d'une collection d'identifiants simples gérée par JPA via `@ElementCollection` (table jointe `candidate_favorite_jobs`) évitant de dupliquer les objets Job dans la base Candidat :
+```java
+@ElementCollection
+private Set<Long> favoriteJobs = new HashSet<>();
+
+public Set<Long> getFavoriteJobs() { return favoriteJobs; }
+public void setFavoriteJobs(Set<Long> favoriteJobs) { this.favoriteJobs = favoriteJobs; }
+```
+
+#### b. Logique Métier dans `CandidateService`
+- **`saveFavoriteJob(Long candidateId, Long jobId)`** : Vérifie l'existence du candidat, ajoute le `jobId` à l'ensemble `favoriteJobs` et persiste la mise à jour.
+- **`getFavoriteJobs(Long candidateId)`** : Récupère les `jobId` du candidat et utilise `jobServiceClient.findById(jobId)` via stream pour reconstituer la liste des `JobDTO`.
+
+#### c. Gestion des Exceptions avec `FeignException.NotFound`
+Dans `CandidateController` :
+```java
+@PostMapping("/{id}/favorite-jobs/{jobId}")
+public ResponseEntity<String> saveFavoriteJob(
+        @PathVariable("id") Long id,
+        @PathVariable("jobId") Long jobId) {
+    try {
+        candidateService.getJobById(jobId);
+    } catch (FeignException.NotFound ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body("Job not found with ID: " + jobId);
+    }
+    candidateService.saveFavoriteJob(id, jobId);
+    return ResponseEntity.ok("Job saved as favorite successfully.");
+}
+
+@GetMapping("/{id}/favorite-jobs")
+public List<JobDTO> getFavoriteJobs(@PathVariable("id") Long id) {
+    return candidateService.getFavoriteJobs(id);
+}
+```
+
+#### d. Résultats des Tests (Scénario 2) :
+1. **Ajout d'un job favori valide** :
+   ```bash
+   curl.exe -i -X POST http://localhost:8081/api/candidates/1/favorite-jobs/2
+   ```
+   *Réponse* : `HTTP/1.1 200 OK` ➔ `"Job saved as favorite successfully."`
+
+2. **Tentative d'ajout d'un job inexistant (ex: ID 999)** :
+   ```bash
+   curl.exe -i -X POST http://localhost:8081/api/candidates/1/favorite-jobs/999
+   ```
+   *Réponse* : `HTTP/1.1 404 NOT FOUND` ➔ `"Job not found with ID: 999"` (interception propre de `FeignException.NotFound`).
+
+3. **Récupération des jobs favoris du candidat 1** :
+   ```bash
+   curl.exe -i http://localhost:8081/api/candidates/1/favorite-jobs
+   ```
+   *Réponse* : `HTTP/1.1 200 OK` :
+   ```json
+   [
+     {"id": 1, "name": "Java Spring Boot Developer", "available": true},
+     {"id": 2, "name": "Angular Developer", "available": true}
+   ]
+   ```
+
+---
+
 ## 🔬 Observabilité avec Spring Boot Actuator (Atelier 1)
 
 ### 1. Configuration Actuator (`application.properties`)

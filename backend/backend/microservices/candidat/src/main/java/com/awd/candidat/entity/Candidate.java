@@ -1,6 +1,8 @@
 package com.awd.candidat.entity;
 
 import jakarta.persistence.*;
+import java.util.HashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "candidate")
@@ -28,6 +30,9 @@ public class Candidate {
     @JoinColumn(name = "address_id", referencedColumnName = "id", unique = true)
     private Address address;
 
+    @ElementCollection
+    private Set<Long> favoriteJobs = new HashSet<>();
+
     public Candidate() {
     }
 
@@ -35,6 +40,11 @@ public class Candidate {
         this.firstname = firstname;
         this.lastname = lastname;
         this.email = email;
+    }
+
+    public Set<Long> getFavoriteJobs() { return favoriteJobs; }
+    public void setFavoriteJobs(Set<Long> favoriteJobs) {
+        this.favoriteJobs = favoriteJobs;
     }
 
     /** Keeps both sides of the relationship in sync. */
