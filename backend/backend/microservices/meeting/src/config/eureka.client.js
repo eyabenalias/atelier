@@ -3,7 +3,7 @@ const Eureka = require('eureka-js-client').Eureka;
 const PORT = parseInt(process.env.PORT || '8083', 10);
 const HOST = process.env.HOST || 'localhost';
 const EUREKA_HOST = process.env.EUREKA_HOST || 'localhost';
-const EUREKA_PORT = parseInt(process.env.EUREKA_PORT || '8761', 10);
+const EUREKA_PORT = parseInt(process.env.EUREKA_PORT || '8762', 10);
 
 const client = new Eureka({
   instance: {

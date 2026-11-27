@@ -12,7 +12,7 @@ import py_eureka_client.eureka_client as eureka_client
 from app.routers import notification
 
 PORT = int(os.getenv("PORT", "8084"))
-EUREKA_SERVER = os.getenv("EUREKA_SERVER", "http://localhost:8761/eureka")
+EUREKA_SERVER = os.getenv("EUREKA_SERVER", "http://localhost:8762/eureka")
 INSTANCE_HOST = os.getenv("INSTANCE_HOST", "localhost")
 
 

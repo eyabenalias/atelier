@@ -16,7 +16,7 @@ Ce projet regroupe les travaux pratiques d'Architecture Web Distribuée (AWD) :
 
 ## 🏗️ Architecture Globale des Microservices
 
-Tous les microservices s'enregistrent auprès du serveur de découverte Eureka (`http://localhost:8761`). L'API Gateway (`http://localhost:8085`) sert de **point d'entrée unique** sécurisé et performant pour les clients web et mobiles, assurant le routage dynamique, l'équilibrage de charge, la tolérance aux pannes et l'agrégation de la documentation d'API.
+Tous les microservices s'enregistrent auprès du serveur de découverte Eureka (`http://localhost:8762`). L'API Gateway (`http://localhost:8085`) sert de **point d'entrée unique** sécurisé et performant pour les clients web et mobiles, assurant le routage dynamique, l'équilibrage de charge, la tolérance aux pannes et l'agrégation de la documentation d'API.
 
 ```
                       +-----------------------------+
@@ -33,7 +33,7 @@ Tous les microservices s'enregistrent auprès du serveur de découverte Eureka (
                  v                   v                   v  |
          +---------------+   +---------------+   +----------------+
          | CANDIDAT      |   | JOB           |   | EUREKA SERVER  |
-         | (8081 & 8091) |   | (port 8082)   |   | (port 8761)    |
+         | (8081 & 8091) |   | (port 8082)   |   | (port 8762)    |
          +---------------+   +---------------+   +----------------+
                  |                   |
                  v                   v
@@ -46,7 +46,7 @@ Tous les microservices s'enregistrent auprès du serveur de découverte Eureka (
 | Composant / Microservice | Technologie | Port(s) | Nom Eureka | Rôle & Fonctionnalités |
 |---|---|---|---|---|
 | **API Gateway** | Spring Cloud Gateway (WebFlux / Netty) | `8085` | `GATEWAY` | Point d'entrée unique, Routage dynamique, Load Balancing, Swagger unifié, Circuit Breaker |
-| **Eureka Server** | Spring Boot Netflix Eureka Server | `8761` | `EUREKA` | Registre de découverte de services & Dashboard interactif |
+| **Eureka Server** | Spring Boot Netflix Eureka Server | `8762` | `EUREKA` | Registre de découverte de services & Dashboard interactif |
 | **Candidat** | Spring Boot + JPA / H2 | `8081`, `8091` | `CANDIDAT` | Gestion des candidats & adresses (2 instances pour Load Balancing) |
 | **Job** | Spring Boot + JPA / MariaDB | `8082` | `JOB` | Gestion des offres d'emploi avec base relationnelle |
 | **Candidature** | Spring Boot + MySQL | `8089` | `CANDIDATURE` | Gestion des postulations |
@@ -139,7 +139,7 @@ spring:
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: http://localhost:8762/eureka/
     register-with-eureka: true
     fetch-registry: true
 ```
@@ -454,7 +454,7 @@ Suivez ces étapes pour lancer l'ensemble de l'écosystème :
 1. **Base de données MariaDB / MySQL** (port 3306) :
    Lancer le service MySQL sous XAMPP (avec la base `job_db`).
 
-2. **Serveur Eureka** (port 8761) :
+2. **Serveur Eureka** (port 8762) :
    ```powershell
    cd backend/backend/eureka
    ./mvnw spring-boot:run
@@ -495,7 +495,7 @@ Suivez ces étapes pour lancer l'ensemble de l'écosystème :
 
 ### Accès Rapides :
 - **Swagger UI Unifié** : [http://localhost:8085/swagger-ui.html](http://localhost:8085/swagger-ui.html)
-- **Dashboard Eureka** : [http://localhost:8761](http://localhost:8761)
+- **Dashboard Eureka** : [http://localhost:8762](http://localhost:8762)
 - **API Candidats via Gateway** : [http://localhost:8085/candidat](http://localhost:8085/candidat)
 - **API Jobs via Gateway** : [http://localhost:8085/jobs](http://localhost:8085/jobs)
 - **API Meeting via Gateway** : [http://localhost:8085/api/meetings/hello](http://localhost:8085/api/meetings/hello)
