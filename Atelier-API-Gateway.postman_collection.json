@@ -1,0 +1,243 @@
+{
+	"info": {
+		"_postman_id": "7f8b9e10-c023-4d6a-9a1f-8e4a5b6c7d8e",
+		"name": "Atelier-API-Gateway",
+		"description": "Collection Postman pour l'Atelier API Gateway (Spring Cloud Gateway sur le port 8085) routant dynamiquement vers les microservices via Eureka et agrégeant la documentation OpenAPI / Swagger.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Candidat Service",
+			"item": [
+				{
+					"name": "Get All Candidates (Gateway)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8085/candidat",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8085",
+							"path": [
+								"candidat"
+							]
+						},
+						"description": "Route dynamique vers lb://candidat avec Load Balancing aléatoire (RandomLoadBalancer)"
+					},
+					"response": []
+				},
+				{
+					"name": "Candidat Circuit Breaker Fallback",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8085/fallback/candidat",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8085",
+							"path": [
+								"fallback",
+								"candidat"
+							]
+						},
+						"description": "Endpoint de repli (fallback) Resilience4j lorsque le service candidat est indisponible"
+					},
+					"response": []
+				},
+				{
+					"name": "Candidat OpenAPI Docs",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8085/candidat/v3/api-docs",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8085",
+							"path": [
+								"candidat",
+								"v3",
+								"api-docs"
+							]
+						},
+						"description": "Documentation OpenAPI du microservice Candidat agrégée par la Gateway"
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Job Service",
+			"item": [
+				{
+					"name": "Get All Jobs (Gateway)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8085/jobs",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8085",
+							"path": [
+								"jobs"
+							]
+						},
+						"description": "Route dynamique vers lb://job"
+					},
+					"response": []
+				},
+				{
+					"name": "Job OpenAPI Docs",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8085/jobs/v3/api-docs",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8085",
+							"path": [
+								"jobs",
+								"v3",
+								"api-docs"
+							]
+						},
+						"description": "Documentation OpenAPI du microservice Job agrégée par la Gateway"
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Meeting Service",
+			"item": [
+				{
+					"name": "Meeting Hello (Gateway)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8085/api/meetings/hello",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8085",
+							"path": [
+								"api",
+								"meetings",
+								"hello"
+							]
+						},
+						"description": "Route dynamique vers lb://meeting (Express.js)"
+					},
+					"response": []
+				},
+				{
+					"name": "Meeting OpenAPI Docs",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8085/meeting/v3/api-docs",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8085",
+							"path": [
+								"meeting",
+								"v3",
+								"api-docs"
+							]
+						},
+						"description": "Documentation OpenAPI du microservice Meeting agrégée par la Gateway"
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Notification Service",
+			"item": [
+				{
+					"name": "Notification Hello (Gateway)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8085/api/notifications/hello",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8085",
+							"path": [
+								"api",
+								"notifications",
+								"hello"
+							]
+						},
+						"description": "Route dynamique vers lb://notification (FastAPI)"
+					},
+					"response": []
+				},
+				{
+					"name": "Notification OpenAPI Docs",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:8085/notification/v3/api-docs",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "8085",
+							"path": [
+								"notification",
+								"v3",
+								"api-docs"
+							]
+						},
+						"description": "Documentation OpenAPI du microservice Notification agrégée par la Gateway"
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Unified Gateway Swagger UI",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "http://localhost:8085/swagger-ui.html",
+					"protocol": "http",
+					"host": [
+						"localhost"
+					],
+					"port": "8085",
+					"path": [
+						"swagger-ui.html"
+					]
+				},
+				"description": "Portail Swagger UI unifié regroupant les définitions de tous les microservices"
+			},
+			"response": []
+		}
+	]
+}

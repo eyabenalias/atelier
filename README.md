@@ -1,8 +1,9 @@
-# Architecture Web Distribuée : Eureka Server & Observabilité avec Spring Boot Actuator
+# Architecture Web Distribuée : Eureka Server, Observabilité Actuator & API Gateway
 
-Ce projet regroupe les travaux pratiques d'Architecture Web Distribuée :
+Ce projet regroupe les travaux pratiques d'Architecture Web Distribuée (AWD) :
 1. **Atelier 0 : Implémentation « Eureka Server » et microservices polyglottes (Spring Boot, Node.js, Python)**.
 2. **Atelier 1 : Observabilité avec Spring Boot Actuator, Health Indicators, Metrics et intégration de la santé dans Eureka**.
+3. **Atelier 6 : Implémentation « API Gateway » avec Spring Cloud Gateway, Load Balancing dynamique, Swagger unifié et Circuit Breaker Resilience4j**.
 
 ---
 
@@ -13,166 +14,352 @@ Ce projet regroupe les travaux pratiques d'Architecture Web Distribuée :
 
 ---
 
-## 🏗️ Architecture des Microservices
+## 🏗️ Architecture Globale des Microservices
 
-Tous les microservices s'enregistrent auprès du serveur de découverte Eureka (`http://localhost:8761`) et exposent leurs endpoints de santé et d'informations.
+Tous les microservices s'enregistrent auprès du serveur de découverte Eureka (`http://localhost:8761`). L'API Gateway (`http://localhost:8085`) sert de **point d'entrée unique** sécurisé et performant pour les clients web et mobiles, assurant le routage dynamique, l'équilibrage de charge, la tolérance aux pannes et l'agrégation de la documentation d'API.
 
-| Microservice | Technologie | Port(s) | Nom Eureka | Santé & Actuator |
+```
+                      +-----------------------------+
+                      | Client HTTP / Postman / UI  |
+                      +--------------+--------------+
+                                     |  (port 8085)
+                                     v
+                      +-----------------------------+
+                      |   Spring Cloud API Gateway   | <-----+
+                      +--------------+--------------+       |
+                                     |                      | Résolution
+                 +-------------------+-------------------+  | dynamique
+                 | (Load Balancing dynamique lb://)      |  | d'instances
+                 v                   v                   v  |
+         +---------------+   +---------------+   +----------------+
+         | CANDIDAT      |   | JOB           |   | EUREKA SERVER  |
+         | (8081 & 8091) |   | (port 8082)   |   | (port 8761)    |
+         +---------------+   +---------------+   +----------------+
+                 |                   |
+                 v                   v
+         +---------------+   +---------------+
+         | MEETING       |   | NOTIFICATION  |
+         | (port 8083)   |   | (port 8084)   |
+         +---------------+   +---------------+
+```
+
+| Composant / Microservice | Technologie | Port(s) | Nom Eureka | Rôle & Fonctionnalités |
 |---|---|---|---|---|
-| **Eureka Server** | Spring Boot | `8761` | `EUREKA` | Registre de découverte et Dashboard |
-| **Candidat** | Spring Boot + H2 | `8081`, `8091` | `CANDIDAT` | `/actuator/health`, `/actuator/info`, `/actuator/metrics` |
-| **Job** | Spring Boot + MySQL | `8082` | `JOB` | `/actuator/health` (DB MySQL), `/actuator/info` |
-| **Candidature** | Spring Boot + MySQL | `8085` | `CANDIDATURE` | `/actuator/health`, `/actuator/info` |
-| **Meeting** | Node.js / Express | `8083`, `8086` | `MEETING` | `/health`, `/info` (eureka-js-client) |
-| **Notification** | Python / FastAPI | `8084` | `NOTIFICATION` | `/health`, `/info` (py-eureka-client lifespan) |
+| **API Gateway** | Spring Cloud Gateway (WebFlux / Netty) | `8085` | `GATEWAY` | Point d'entrée unique, Routage dynamique, Load Balancing, Swagger unifié, Circuit Breaker |
+| **Eureka Server** | Spring Boot Netflix Eureka Server | `8761` | `EUREKA` | Registre de découverte de services & Dashboard interactif |
+| **Candidat** | Spring Boot + JPA / H2 | `8081`, `8091` | `CANDIDAT` | Gestion des candidats & adresses (2 instances pour Load Balancing) |
+| **Job** | Spring Boot + JPA / MariaDB | `8082` | `JOB` | Gestion des offres d'emploi avec base relationnelle |
+| **Candidature** | Spring Boot + MySQL | `8089` | `CANDIDATURE` | Gestion des postulations |
+| **Meeting** | Node.js / Express | `8083` | `MEETING` | Microservice de planification de réunions |
+| **Notification** | Python / FastAPI | `8084` | `NOTIFICATION` | Microservice de notification asynchrone |
 
 ---
 
-## 🔬 Observabilité avec Spring Boot Actuator
+## 🚪 Atelier 6 : Implémentation « API Gateway »
 
-### 1. Dépendance Actuator (Spring Boot)
-Ajoutée dans les microservices `Candidat`, `Job` et `Candidature` :
-```xml
-<dependency>
-    <groupId>org.springframework.boot</groupId>
-    <artifactId>spring-boot-starter-actuator</artifactId>
-</dependency>
+### 1. Pourquoi une API Gateway ?
+L'API Gateway résout les problématiques majeures des architectures microservices :
+- **Point d'entrée unique** : Masque la topologie interne du réseau et évite aux clients d'avoir à connaître les adresses IP et ports de chaque microservice.
+- **Découplage et Routage dynamique** : Grâce à Eureka, la Gateway découvre dynamiquement les instances sans nécessiter de configuration d'adresses IP en dur.
+- **Équilibrage de charge (Client-Side Load Balancing)** : Répartit intelligemment le trafic entre plusieurs réplicas d'un même microservice.
+- **Résilience (Circuit Breaker)** : Isole les pannes en fournissant une réponse dégradée (*fallback*) sans bloquer la chaîne d'appels.
+- **Documentation unifiée** : Centralise tous les contrats OpenAPI / Swagger sous un même portail.
+
+---
+
+### 2. Configuration du Routage Dynamique (`application.yml`)
+
+Spring Cloud Gateway utilise le protocole `lb://<SERVICE-NAME>` pour résoudre automatiquement les instances via Eureka :
+
+```yaml
+server:
+  port: 8085
+
+spring:
+  application:
+    name: gateway
+  cloud:
+    gateway:
+      routes:
+        # Agrégation OpenAPI / Swagger
+        - id: CANDIDAT-DOCS
+          uri: lb://candidat
+          predicates:
+            - Path=/candidat/v3/api-docs
+          filters:
+            - RewritePath=/candidat/v3/api-docs, /v3/api-docs
+
+        - id: JOB-DOCS
+          uri: lb://job
+          predicates:
+            - Path=/jobs/v3/api-docs
+          filters:
+            - RewritePath=/jobs/v3/api-docs, /v3/api-docs
+
+        - id: MEETING-DOCS
+          uri: lb://meeting
+          predicates:
+            - Path=/meeting/v3/api-docs
+          filters:
+            - RewritePath=/meeting/v3/api-docs, /v3/api-docs
+
+        - id: NOTIFICATION-DOCS
+          uri: lb://notification
+          predicates:
+            - Path=/notification/v3/api-docs
+          filters:
+            - RewritePath=/notification/v3/api-docs, /v3/api-docs
+
+        # Routes Métier avec Load Balancing dynamique
+        - id: CANDIDAT
+          uri: lb://candidat
+          predicates:
+            - Path=/candidat/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: candidatCB
+                fallbackUri: forward:/fallback/candidat
+
+        - id: JOB
+          uri: lb://job
+          predicates:
+            - Path=/jobs/**
+
+        - id: MEETING
+          uri: lb://meeting
+          predicates:
+            - Path=/api/meetings/**
+
+        - id: NOTIFICATION
+          uri: lb://notification
+          predicates:
+            - Path=/api/notifications/**
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+    register-with-eureka: true
+    fetch-registry: true
 ```
 
-### 2. Configuration (`application.properties`)
+#### Différence entre routage statique et routage dynamique :
+- **Routage statique** (`uri: http://localhost:8081`) : L'adresse IP et le port sont fixés dans la configuration. Si l'instance change d'adresse, tombe ou si de nouvelles instances sont ajoutées, la Gateway ne peut pas s'adapter.
+- **Routage dynamique** (`uri: lb://candidat`) : La Gateway interroge le registre Eureka pour obtenir la liste à jour des instances saines associées au nom logique `candidat`, puis distribue automatiquement la charge.
+
+---
+
+### 3. Réponses aux Questions de l'Atelier (Partie 3)
+
+#### Question 2.b : Quel est l'algorithme de Load Balancing utilisé par défaut par Spring Cloud Gateway ?
+L'algorithme utilisé par défaut par **Spring Cloud LoadBalancer** (qui remplace l'ancien Netflix Ribbon déprécié) est le **Round Robin** (implémenté par la classe `RoundRobinLoadBalancer`).
+
+**Fonctionnement** :
+Il utilise un compteur atomique (`AtomicInteger`) modulo le nombre d'instances saines disponibles afin de distribuer les requêtes de manière équitable et séquentielle :
+`Instance 1 -> Instance 2 -> Instance 1 -> Instance 2 -> ...`
+
+---
+
+#### Question 3 : Autres algorithmes de Load Balancing et configuration de `RandomLoadBalancer`
+
+##### Panorama des algorithmes de Load Balancing :
+1. **Round Robin (défaut)** : Distribution séquentielle simple et prévisible, idéale lorsque toutes les machines disposent de ressources homogènes.
+2. **Random Load Balancer (Aléatoire)** : Sélection pseudo-aléatoire uniforme parmi les instances enregistrées. Particulièrement efficace dans les clusters à haute volumétrie sans biais d'état.
+3. **Weighted Response Time / Latency-Based** : Priorise les serveurs ayant le temps de réponse moyen le plus faible.
+4. **Least Connections / Least Requests** : Oriente la nouvelle requête vers le serveur ayant le plus faible nombre de connexions actives.
+
+##### Configuration du `RandomLoadBalancer` pour le service `candidat` :
+Afin d'appliquer l'algorithme aléatoire **uniquement** sur le microservice `candidat` sans altérer le comportement par défaut des autres microservices, nous utilisons l'annotation `@LoadBalancerClient` :
+
+**Classe de configuration dédiée** :
+```java
+package com.example.gatway.config;
+
+import org.springframework.cloud.client.ServiceInstance;
+import org.springframework.cloud.loadbalancer.core.RandomLoadBalancer;
+import org.springframework.cloud.loadbalancer.core.ReactorLoadBalancer;
+import org.springframework.cloud.loadbalancer.core.ServiceInstanceListSupplier;
+import org.springframework.cloud.loadbalancer.support.LoadBalancerClientFactory;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
+
+public class CandidatLoadBalancerConfig {
+
+    @Bean
+    public ReactorLoadBalancer<ServiceInstance> randomLoadBalancer(
+            Environment environment,
+            LoadBalancerClientFactory loadBalancerClientFactory) {
+        String name = environment.getProperty(LoadBalancerClientFactory.PROPERTY_NAME);
+        return new RandomLoadBalancer(
+                loadBalancerClientFactory.getLazyProvider(name, ServiceInstanceListSupplier.class),
+                name
+        );
+    }
+}
+```
+
+**Déclaration sur la classe principale** :
+```java
+@SpringBootApplication
+@EnableDiscoveryClient
+@LoadBalancerClient(name = "candidat", configuration = CandidatLoadBalancerConfig.class)
+public class GatwayApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(GatwayApplication.class, args);
+    }
+}
+```
+
+##### Preuve d'exécution extraite des logs de la Gateway :
+En envoyant une série de requêtes consécutives vers `http://localhost:8085/candidat`, l'inspection des traces Netty / LoadBalancer montre clairement une séquence aléatoire (non séquentielle) entre les ports `8081` et `8091` :
+
+```text
+2026-11-27T10:20:46.174+01:00 DEBUG [gateway] r.netty.http.client.HttpClientConnect : [a456ade4-2, L:/169.254.135.191:57687 - R:/169.254.135.191:8091] Handler is being applied: {uri=http://169.254.135.191:8091/candidat, method=GET}
+2026-11-27T10:20:46.244+01:00 DEBUG [gateway] r.netty.http.client.HttpClientConnect : [a456ade4-3, L:/169.254.135.191:57687 - R:/169.254.135.191:8091] Handler is being applied: {uri=http://169.254.135.191:8091/candidat, method=GET}
+2026-11-27T10:20:46.334+01:00 DEBUG [gateway] r.netty.http.client.HttpClientConnect : [4d025ba9-3, L:/169.254.135.191:56731 - R:/169.254.135.191:8081] Handler is being applied: {uri=http://169.254.135.191:8081/candidat, method=GET}
+2026-11-27T10:20:46.408+01:00 DEBUG [gateway] r.netty.http.client.HttpClientConnect : [4d025ba9-4, L:/169.254.135.191:56731 - R:/169.254.135.191:8081] Handler is being applied: {uri=http://169.254.135.191:8081/candidat, method=GET}
+2026-11-27T10:20:46.475+01:00 DEBUG [gateway] r.netty.http.client.HttpClientConnect : [4d025ba9-5, L:/169.254.135.191:56731 - R:/169.254.135.191:8081] Handler is being applied: {uri=http://169.254.135.191:8081/candidat, method=GET}
+2026-11-27T10:20:46.573+01:00 DEBUG [gateway] r.netty.http.client.HttpClientConnect : [a456ade4-4, L:/169.254.135.191:57687 - R:/169.254.135.191:8091] Handler is being applied: {uri=http://169.254.135.191:8091/candidat, method=GET}
+```
+*Séquence observée* : **8091 -> 8091 -> 8081 -> 8081 -> 8081 -> 8091**, confirmant le comportement stochastique du `RandomLoadBalancer`.
+
+---
+
+### 4. Portail Swagger UI Unifié & Collection Postman (Partie 4)
+
+#### Portail Swagger UI Unifié
+Grâce à `springdoc-openapi-starter-webflux-ui` et aux routes de réécriture, l'ensemble des définitions OpenAPI des microservices est agrégé sur une interface unique accessible sur `http://localhost:8085/swagger-ui.html`. Un menu déroulant permet de basculer instantanément entre :
+- **Candidat** (`/candidat/v3/api-docs`)
+- **Job** (`/jobs/v3/api-docs`)
+- **Meeting** (`/meeting/v3/api-docs`)
+- **Notification** (`/notification/v3/api-docs`)
+
+![Portail Swagger UI Unifié Gateway](swagger-gateway.png)
+
+#### Collection Postman
+Une collection complète de tests prête à l'emploi est fournie à la racine du projet :
+- Fichier : **`Atelier-API-Gateway.postman_collection.json`**
+- Contient des requêtes préconfigurées pour tous les services à travers la Gateway (`/candidat`, `/jobs`, `/api/meetings/hello`, `/api/notifications/hello`, `/fallback/candidat`, ainsi que tous les endpoints `/v3/api-docs`).
+
+---
+
+### 5. Bonus : Tolérance aux pannes avec Circuit Breaker Resilience4j
+
+Le filtre `CircuitBreaker` est activé sur la route `CANDIDAT` :
+- En cas de panne ou d'indisponibilité de toutes les instances candidat, la Gateway redirige automatiquement la requête vers le contrôleur réactif de repli `FallbackController` (`/fallback/candidat`).
+- Réponse retournée au client :
+  ```json
+  {
+    "message": "Service Candidat temporairement indisponible",
+    "degraded": true
+  }
+  ```
+
+---
+
+## 🔬 Observabilité avec Spring Boot Actuator (Atelier 1)
+
+### 1. Configuration Actuator (`application.properties`)
 ```properties
-# Exposer les endpoints health, info et metrics
 management.endpoints.web.exposure.include=health,info,metrics
-
-# Afficher les détails des composants (db, diskSpace, ping...)
 management.endpoint.health.show-details=always
-
-# Transmettre le statut réel à Eureka (ex: Job passe DOWN si MySQL tombe)
 eureka.client.healthcheck.enabled=true
-
-# Activer l'exposition des métadonnées applicatives dans /actuator/info
 management.info.env.enabled=true
 
-# Métadonnées exposées
 info.app.name=candidat
 info.app.version=1.0.0
 info.app.description=Microservice de gestion des candidats
 info.app.team=Equipe AWD
 ```
 
----
-
-## 🩺 Santé et Info des Microservices Polyglottes (Node.js & Python)
-
-### Meeting (Node.js / Express)
-1. **Routes `/health` et `/info`** :
-   - `GET /health` ➔ `{"status": "UP"}` (code 200)
-   - `GET /info` ➔ nom, version et description lus depuis `package.json`
-2. **Déclaration Eureka** (`src/config/eureka.client.js`) :
-   ```javascript
-   statusPageUrl: `http://${HOST}:${PORT}/info`,
-   healthCheckUrl: `http://${HOST}:${PORT}/health`,
-   ```
-
-### Notification (Python / FastAPI)
-1. **Routes `/health` et `/info`** :
-   - `GET /health` ➔ `{"status": "UP"}`
-   - `GET /info` ➔ métadonnées de l'application
-2. **Déclaration Eureka** (`app/main.py`) :
-   ```python
-   await eureka_client.init_async(
-       eureka_server=EUREKA_SERVER,
-       app_name="NOTIFICATION",
-       instance_port=PORT,
-       instance_host=INSTANCE_HOST,
-       health_check_url=f"http://{INSTANCE_HOST}:{PORT}/health",
-       status_page_url=f"http://{INSTANCE_HOST}:{PORT}/info",
-   )
-   ```
-
----
-
-## 📊 Réponses aux Questions de l'Atelier
-
-### Questions sur `/actuator/metrics` (Candidat)
+### 2. Réponses aux questions Actuator & Metrics
 1. **Nombre de requêtes HTTP traitées (COUNT)** :
-   - Consultable sur : `http://localhost:8081/actuator/metrics/http.server.requests`
-   - La mesure `COUNT` indique le nombre total de requêtes HTTP interceptées par Spring Boot Actuator depuis le démarrage du microservice.
-2. **Durée de la requête la plus lente (MAX)** :
-   - La mesure `MAX` indique la latence maximale observée (en secondes).
-3. **Filtre par statut HTTP 200** :
+   - Endpoint : `http://localhost:8081/actuator/metrics/http.server.requests`
+   - La métrique `COUNT` reflète le nombre d'appels HTTP interceptés.
+2. **Durée maximale (MAX)** :
+   - Indique la latence la plus élevée enregistrée (en secondes).
+3. **Filtre par code HTTP 200** :
    - `http://localhost:8081/actuator/metrics/http.server.requests?tag=status:200`
-   - Renvoie uniquement les statistiques (`COUNT`, `TOTAL_TIME`, `MAX`) relatives aux requêtes ayant retourné un code HTTP `200 OK`.
 
-### Comportement en cas de panne de base de données (Job - MySQL)
-- Lorsque le service MySQL s'arrête :
-  1. `http://localhost:8082/actuator/health` bascule immédiatement à :
-     ```json
-     {
-       "status": "DOWN",
-       "components": {
-         "db": {
-           "status": "DOWN",
-           "details": {
-             "error": "CannotGetJdbcConnectionException: Failed to obtain JDBC Connection"
-           }
-         }
-       }
-     }
-     ```
-  2. Grâce à `eureka.client.healthcheck.enabled=true`, Eureka reçoit l'état réel et affiche `JOB` en statut **`DOWN`** dans le dashboard au lieu de continuer à router vers une instance défaillante.
-  3. Dès que MySQL redémarre, le composant `db` repasse `UP` et Eureka rétablit automatiquement le statut **`UP`**.
+### 3. Comportement en cas de coupure MySQL (Job)
+- Si MariaDB/MySQL s'arrête, `http://localhost:8082/actuator/health` retourne `{"status": "DOWN", "components": {"db": {"status": "DOWN"}}}`.
+- Eureka marque l'instance en `DOWN` et la retire de la rotation, préservant la résilience globale du cluster.
 
 ---
 
-## 📸 Captures d'Écran
+## 📸 Galerie des Captures d'Écran
 
-### 1. Dashboard Eureka avec tous les microservices et liens `/info`
-![Dashboard Eureka Actuator](eureka-dashboard-actuator.png)
+### 1. Portail Swagger UI Unifié (API Gateway 8085)
+![Swagger Gateway](swagger-gateway.png)
 
-### 2. Endpoint `/actuator/info` (Candidat)
-![Candidat Info](candidat-info.png)
+### 2. Dashboard Eureka avec tous les microservices et liens `/info`
+![Dashboard Eureka Actuator](backend/backend/eureka-dashboard-actuator.png)
 
-### 3. Endpoint `/actuator/health` avec composant MySQL (Job)
-![Job Health](job-health.png)
+### 3. Endpoint `/actuator/info` (Candidat)
+![Candidat Info](backend/backend/candidat-info.png)
 
-### 4. Endpoint `/info` (Meeting - Node.js)
-![Meeting Info](meeting-info.png)
+### 4. Endpoint `/actuator/health` avec composant MySQL (Job)
+![Job Health](backend/backend/job-health.png)
 
-### 5. Endpoint `/info` (Notification - Python)
-![Notification Info](notification-info.png)
+### 5. Endpoint `/info` (Meeting - Node.js)
+![Meeting Info](backend/backend/meeting-info.png)
+
+### 6. Endpoint `/info` (Notification - Python)
+![Notification Info](backend/backend/notification-info.png)
 
 ---
 
-## 🚀 Commandes de Démarrage
+## 🚀 Guide de Démarrage Complet
 
-1. **MySQL** : Lancer MariaDB/MySQL sur le port `3306` (XAMPP).
-2. **Eureka Server** :
+Suivez ces étapes pour lancer l'ensemble de l'écosystème :
+
+1. **Base de données MariaDB / MySQL** (port 3306) :
+   Lancer le service MySQL sous XAMPP (avec la base `job_db`).
+
+2. **Serveur Eureka** (port 8761) :
    ```powershell
    cd backend/backend/eureka
    ./mvnw spring-boot:run
    ```
-3. **Candidat** :
+
+3. **Microservice Candidat** (Instance 1 sur 8081, Instance 2 sur 8091) :
    ```powershell
-   cd backend/backend/microservices/candidat
-   ../../eureka/mvnw spring-boot:run
-   # Deuxième instance (optionnel) :
-   ../../eureka/mvnw spring-boot:run -Dspring-boot.run.arguments=--server.port=8091
+   # Instance 1 :
+   java -jar backend/backend/microservices/candidat/target/candidat-0.0.1-SNAPSHOT.jar --server.port=8081
+   # Instance 2 (pour tester le Load Balancing) :
+   java -jar backend/backend/microservices/candidat/target/candidat-0.0.1-SNAPSHOT.jar --server.port=8091
    ```
-4. **Job** :
+
+4. **Microservice Job** (port 8082) :
    ```powershell
-   cd backend/backend/microservices/job
-   ../../eureka/mvnw spring-boot:run
+   java -jar backend/backend/microservices/job/target/job-0.0.1-SNAPSHOT.jar --server.port=8082
    ```
-5. **Meeting** :
+
+5. **Microservice Meeting** (port 8083) :
    ```powershell
    cd backend/backend/microservices/meeting
    npm install
    npm start
    ```
-6. **Notification** :
+
+6. **Microservice Notification** (port 8084) :
    ```powershell
    cd backend/backend/microservices/notification
    pip install -r requirements.txt
    python -m uvicorn app.main:app --host 0.0.0.0 --port 8084
    ```
+
+7. **API Gateway** (port 8085) :
+   ```powershell
+   cd backend/backend/gatway
+   ./mvnw spring-boot:run
+   ```
+
+### Accès Rapides :
+- **Swagger UI Unifié** : [http://localhost:8085/swagger-ui.html](http://localhost:8085/swagger-ui.html)
+- **Dashboard Eureka** : [http://localhost:8761](http://localhost:8761)
+- **API Candidats via Gateway** : [http://localhost:8085/candidat](http://localhost:8085/candidat)
+- **API Jobs via Gateway** : [http://localhost:8085/jobs](http://localhost:8085/jobs)
+- **API Meeting via Gateway** : [http://localhost:8085/api/meetings/hello](http://localhost:8085/api/meetings/hello)
+- **API Notification via Gateway** : [http://localhost:8085/api/notifications/hello](http://localhost:8085/api/notifications/hello)

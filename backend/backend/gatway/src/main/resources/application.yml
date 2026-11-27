@@ -1,0 +1,91 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: gateway
+  cloud:
+    gateway:
+      routes:
+        # ---- Documentation Swagger des microservices ----
+        - id: CANDIDAT-DOCS
+          uri: lb://candidat
+          predicates:
+            - Path=/candidat/v3/api-docs
+          filters:
+            - RewritePath=/candidat/v3/api-docs, /v3/api-docs
+
+        - id: JOB-DOCS
+          uri: lb://job
+          predicates:
+            - Path=/jobs/v3/api-docs
+          filters:
+            - RewritePath=/jobs/v3/api-docs, /v3/api-docs
+
+        - id: MEETING-DOCS
+          uri: lb://meeting
+          predicates:
+            - Path=/meeting/v3/api-docs
+          filters:
+            - RewritePath=/meeting/v3/api-docs, /v3/api-docs
+
+        - id: NOTIFICATION-DOCS
+          uri: lb://notification
+          predicates:
+            - Path=/notification/v3/api-docs
+          filters:
+            - RewritePath=/notification/v3/api-docs, /v3/api-docs
+
+        # ---- Routes API avec Load Balancing dynamique Eureka ----
+        - id: CANDIDAT
+          uri: lb://candidat
+          predicates:
+            - Path=/candidat/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: candidatCB
+                fallbackUri: forward:/fallback/candidat
+
+        - id: JOB
+          uri: lb://job
+          predicates:
+            - Path=/jobs/**
+
+        - id: MEETING
+          uri: lb://meeting
+          predicates:
+            - Path=/api/meetings/**
+
+        - id: NOTIFICATION
+          uri: lb://notification
+          predicates:
+            - Path=/api/notifications/**
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+    register-with-eureka: true
+    fetch-registry: true
+
+# Logs détaillés pour identifier le load balancing (Question 2.b et 3)
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG
+    reactor.netty.http.client: DEBUG
+    org.springframework.cloud.loadbalancer: DEBUG
+
+# Portail Swagger unifié de la Gateway
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    urls:
+      - name: Candidat
+        url: /candidat/v3/api-docs
+      - name: Job
+        url: /jobs/v3/api-docs
+      - name: Meeting
+        url: /meeting/v3/api-docs
+      - name: Notification
+        url: /notification/v3/api-docs
