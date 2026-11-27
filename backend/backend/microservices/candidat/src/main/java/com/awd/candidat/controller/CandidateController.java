@@ -22,7 +22,7 @@ import java.net.URI;
 import java.util.List;
 
 @RestController
-@RequestMapping({"/candidat", "/mic1/candidates", "/api/candidates"})
+@RequestMapping({"/candidat", "/condidat", "/api/candidates", "/mic1/candidates", "/candidat/api/candidates", "/condidat/api/candidates"})
 @Tag(name = "Candidates", description = "Manage candidates and link them to an address")
 public class CandidateController {
 
