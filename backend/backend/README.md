@@ -395,6 +395,84 @@ public List<JobDTO> getFavoriteJobs(@PathVariable("id") Long id) {
 
 ---
 
+## 🐇 Workshop : Communication Asynchrone entre Micro-services avec RabbitMQ (Job et Candidat)
+
+### 1. Objectif & Architecture Asynchrone
+Mettre en œuvre une communication **asynchrone** basée sur des événements entre les microservices `Job` (Producteur) et `Candidat` (Consommateur) via le broker **RabbitMQ** :
+- Lorsqu'une nouvelle offre d'emploi est créée via `POST /api/jobs` et sauvegardée dans MySQL, `JobService` demande à `JobProducer` de publier un message texte dans la file **`jobQueue`**.
+- Le microservice `Candidat` écoute en continu `jobQueue` via `@RabbitListener` (`JobConsumer`) et affiche une notification dans sa console, sans aucun appel REST direct entre les deux services.
+
+```
+[Client] --POST /api/jobs--> [Job MS (8082)] --save--> [MySQL]
+                                    |
+                          convertAndSend("jobQueue")
+                                    v
+                         [RabbitMQ Broker (5672)]
+                                    |
+                           @RabbitListener
+                                    v
+                        [Candidat MS (8081)] --> Console: NOUVELLE NOTIFICATION
+```
+
+---
+
+### 2. Configuration Spring AMQP (dans `Job` et `Candidat`)
+1. **Dépendance Maven (`pom.xml`)** :
+   ```xml
+   <dependency>
+       <groupId>org.springframework.boot</groupId>
+       <artifactId>spring-boot-starter-amqp</artifactId>
+   </dependency>
+   ```
+2. **Propriétés AMQP (`application.properties`)** :
+   ```properties
+   spring.rabbitmq.host=localhost
+   spring.rabbitmq.port=5672
+   spring.rabbitmq.username=guest
+   spring.rabbitmq.password=guest
+   ```
+
+---
+
+### 3. Implémentation Côté Consommateur (`Candidat`) & Producteur (`Job`)
+
+- **Déclaration de la queue durable** (`com.awd.candidat.config.RabbitMQConfig`) :
+  - Constante `JOB_QUEUE = "jobQueue"`
+  - Bean `@Bean public Queue jobQueue() { return new Queue(JOB_QUEUE, true); }`
+- **Consommateur** (`com.awd.candidat.consumer.JobConsumer`) :
+  - Méthode `recevoirNotification(String message)` annotée `@RabbitListener(queues = RabbitMQConfig.JOB_QUEUE)` affichant `NOUVELLE NOTIFICATION` et le contenu du message.
+- **Producteur** (`com.awd.job.producer.JobProducer`) :
+  - Injection de `RabbitTemplate` et appel à `rabbitTemplate.convertAndSend("jobQueue", message)`.
+- **Intégration dans `JobService.create(JobRequest)`** :
+  - Après `jobRepository.save(job)`, construction de `"Nouvelle offre disponible : " + savedJob.getName()` et appel à `jobProducer.envoyerNotification(message)`.
+
+---
+
+### 4. Procédure de Démarrage et Test sur Windows
+1. **Installer & Démarrer RabbitMQ** :
+   - Installer **Erlang/OTP** puis **RabbitMQ Server**.
+   - Activer le plugin de gestion web : `rabbitmq-plugins enable rabbitmq_management`
+   - Démarrer le service : `rabbitmq-service start`
+   - Console d'administration web : [http://localhost:15672](http://localhost:15672) (`guest` / `guest`).
+2. **Démarrer dans l'ordre** :
+   `RabbitMQ` ➔ `Eureka Server (8762)` ➔ `Candidat MS (8081)` ➔ `Job MS (8082)`.
+3. **Créer un Job (`POST http://localhost:8082/api/jobs`)** :
+   ```json
+   {
+     "name": "Développeur Java",
+     "description": "Développement de microservices",
+     "available": true,
+     "date": "2026-11-16",
+     "categoryId": 1
+   }
+   ```
+4. **Résultats attendus** :
+   - **Console Job** : `Notification envoyée à RabbitMQ : Nouvelle offre disponible : Développeur Java`
+   - **Console Candidat** : bannière `NOUVELLE NOTIFICATION` avec `Nouvelle offre disponible : Développeur Java`.
+   - **Test asynchrone (offline consumer)** : arrêter `Candidat`, créer un job, observer le message `Ready = 1` dans `Queues and Streams > jobQueue` sur `http://localhost:15672`, puis redémarrer `Candidat` pour voir le message consommé immédiatement.
+
+---
+
 ## 🔬 Observabilité avec Spring Boot Actuator (Atelier 1)
 
 ### 1. Configuration Actuator (`application.properties`)
