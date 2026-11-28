@@ -48,8 +48,7 @@ public class JobService {
         JobMapper.updateEntity(
                 job,
                 request,
-                categoryService.getCategory(request.categoryId())
-        );
+                categoryService.getCategory(request.categoryId()));
 
         // 3. Sauvegarde en MySQL
         Job savedJob = jobRepository.save(job);
